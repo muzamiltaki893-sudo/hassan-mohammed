@@ -1,0 +1,220 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>كدنكوني | محاكي الطاقة الشمسية</title>
+<link href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;700;900&display=swap" rel="stylesheet">
+<style>
+:root{--navy:#0b2a6f;--sun:#ffc61a;--sky:#38b6ff;--leaf:#15a860;--red:#e5383b;--bg:#eef7ff}
+*{box-sizing:border-box;margin:0}
+body{font-family:Cairo,Tahoma,sans-serif;background:var(--bg);color:#10204a;line-height:1.7}
+header,footer{background:var(--navy);color:#fff;padding:10px 16px;display:flex;gap:10px;justify-content:space-between;align-items:center;flex-wrap:wrap}
+header b{color:var(--sun);font-size:1.3rem}footer{justify-content:center;margin-top:24px}
+main{max-width:900px;margin:auto;padding:14px}
+.box{background:#fff;border-radius:16px;padding:14px;margin-bottom:12px;border-top:5px solid var(--sky)}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(140px,1fr));gap:8px}
+label{font-size:.85rem;display:block}
+input,select{width:100%;padding:8px;border:1px solid #b9cbe8;border-radius:8px;font:inherit}
+button,a.btn{font:inherit;font-weight:700;border:0;border-radius:10px;padding:8px 14px;background:var(--sun);color:var(--navy);cursor:pointer;text-decoration:none}
+button.on{background:var(--navy);color:#fff}button.del{background:var(--red);color:#fff}
+.row{display:flex;gap:8px;flex-wrap:wrap;margin:8px 0}
+.m{background:var(--navy);color:#fff;border-radius:10px;padding:6px;text-align:center}.m strong{display:block;color:var(--sun);font-size:1.3rem}
+svg{width:100%;height:auto;display:block}
+table{width:100%;border-collapse:collapse}td{border-bottom:1px solid #dde7f7;padding:5px}
+pre{direction:ltr;text-align:left;background:#10204a;color:#dff;padding:10px;border-radius:10px;overflow:auto;font-size:.75rem}
+.flow{stroke:var(--red);stroke-width:4;stroke-dasharray:8 6;animation:f .7s linear infinite}@keyframes f{to{stroke-dashoffset:-14}}
+#print{display:none}
+.stamp{width:140px;height:140px;border:5px double var(--navy);border-radius:50%;display:grid;place-content:center;text-align:center;font-weight:900;color:var(--navy);transform:rotate(-10deg);margin:20px auto}
+@media print{header,main,footer{display:none}#print{display:block;padding:10px}body{background:#fff}.pg{break-after:page}.pg:last-child{break-after:auto}}
+@media(prefers-reduced-motion:reduce){.flow{animation:none}}
+</style></head>
+<body>
+<header><div><b>☀️ كدنكوني</b> محاكي الطاقة الشمسية 2026</div><div class="row" id="nav"></div></header>
+<main id="app"></main>
+<footer>جميع الحقوق محفوظة © 2026 كدنكوني</footer>
+<div id="print"></div>
+<script>
+// عدّل رقمك هنا بالصيغة الدولية بدون + (مثال: 2499XXXXXXXX)
+const WHATSAPP='';
+const $=id=>document.getElementById(id), app=$('app');
+const esc=s=>String(s).replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';');
+let db={users:{}},me=null,cur=null,tab='calc',timer=null;
+try{db=JSON.parse(localStorage.getItem('kk'))||db}catch(e){}
+const save=()=>{try{localStorage.setItem('kk',JSON.stringify(db))}catch(e){}};
+const hash=s=>[...s].reduce((h,c)=>(h*31+c.charCodeAt(0))|0,7);
+const F={w:['قدرة اللوح (W)',150],n:['عدد الألواح',1],vb:['جهد البطارية (12/24/48)',12],ah:['سعة البطارية (Ah)',100],dod:['عمق التفريغ %',50],psh:['ساعات الشمس الذروة',5.5],load:['قدرة الأحمال (W)',60],hrs:['ساعات التشغيل باليوم',6],len:['طول السلك (متر)',5],mm:['مقطع السلك (mm²)',6]};
+
+function calc(p){
+ const wp=p.w*p.n, gain=p.type=='tracker'?1.2:1, ctl=p.ctl||'PWM';
+ const prod=wp*p.psh*(ctl=='MPPT'?.75:.65)*gain, use=p.load*p.hrs/.85+(p.type=='tracker'?5:0);
+ const usable=p.vb*p.ah*p.dod/100, series=ctl=='PWM'?p.vb/12:1;
+ const amps=ctl=='MPPT'?wp/p.vb:p.w/18*p.n/series;
+ const drop=2*p.len*amps*.0175/p.mm/(ctl=='PWM'?p.vb:18)*100;
+ const warn=[];
+ if(prod<use)warn.push('الإنتاج أقل من الاستهلاك: زد الألواح أو قلل الأحمال.');
+ if(usable<use)warn.push('البطارية ما بتكفي استهلاك يوم كامل.');
+ if(p.n%series)warn.push('مع PWM عدد الألواح لازم يقبل القسمة على '+series+' (توصيل توالي).');
+ if(drop>3)warn.push('هبوط الجهد أعلى من 3%: كبّر مقطع السلك.');
+ return {rows:[['مجموع قدرة الألواح',wp+' W'],['الإنتاج اليومي التقديري',prod.toFixed(0)+' Wh'],['الاستهلاك اليومي',use.toFixed(0)+' Wh'],['طاقة البطارية المتاحة',usable.toFixed(0)+' Wh'],['تشغيل الأحمال من البطارية',p.load?(usable*.85/p.load).toFixed(1)+' ساعة':'—'],['تيار الشحن',amps.toFixed(1)+' A'],['منظم الشحن المقترح',ctl+' '+Math.ceil(amps*1.25/10)*10+' A'],['فيوز الشحن',Math.ceil(amps*1.25/5)*5+' A'],['الإنفرتر (لو الأحمال AC)',Math.ceil(p.load*1.3/100)*100+' W'],['هبوط الجهد في السلك',drop.toFixed(1)+' %']],warn};
+}
+const table=p=>{const c=calc(p);return '<table>'+c.rows.map(r=>`<tr><td>${r[0]}</td><td><b>${r[1]}</b></td></tr>`).join('')+'</table>'+c.warn.map(w=>`<p style="color:var(--red)">⚠️ ${w}</p>`).join('')};
+
+function render(){
+ clearInterval(timer);
+ const wa=`<a class="btn" target="_blank" href="https://wa.me/${WHATSAPP}?text=${encodeURIComponent('أحتاج دعم في محاكي كدنكوني')}">💬 الدعم واتساب</a>`;
+ $('nav').innerHTML=wa+(me?'<button onclick="cur=null;render()">مشاريعي</button><button onclick="me=cur=null;render()">خروج</button>':'');
+ if(!me)return app.innerHTML=`<div class="box"><h2>حسابك في كدنكوني</h2><label>الاسم (للحساب الجديد)<input id="nm"></label><label>اسم المستخدم<input id="un"></label><label>كلمة المرور<input id="pw" type="password"></label><div class="row"><button onclick="auth(0)">دخول</button><button onclick="auth(1)">إنشاء حساب</button></div><p id="msg" style="color:var(--red)"></p></div>`;
+ const u=db.users[me];
+ if(cur===null)return app.innerHTML=`<div class="box"><h2>أهلاً ${esc(u.name)}</h2><div class="grid"><label>اسم المشروع<input id="pn"></label><label>نوع المشروع<select id="pt"><option value="tracker">متتبع شمسي حركي</option><option value="fixed">منظومة منزلية ثابتة</option><option value="pump">مضخة مياه شمسية</option><option value="light">إنارة شارع</option></select></label></div><div class="row"><button onclick="add()">➕ مشروع جديد</button>${u.projects.length?'<button onclick="pdf()">📄 تقرير كل المشاريع PDF</button>':''}</div></div>`+(u.projects.map((p,i)=>`<div class="box"><b>${esc(p.name)}</b> (${p.w*p.n} W)<div class="row"><button onclick="cur=${i};tab='draw';render()">فتح</button><button onclick="pdf(${i})">PDF</button><button class="del" onclick="del(this,${i})">حذف</button></div></div>`).join('')||'<div class="box">لا توجد مشاريع بعد. اكتب اسماً واضغط "مشروع جديد".</div>');
+ const p=u.projects[cur];
+ app.innerHTML=`<h2>${esc(p.name)}</h2><div class="row">${[['draw','🧩 ورشة الرسم'],['calc','الحسابات'],['sim','المحاكاة'],['build','طريقة البناء']].map(t=>`<button class="${tab==t[0]?'on':''}" onclick="tab='${t[0]}';render()">${t[1]}</button>`).join('')}<button onclick="pdf(${cur})">📄 PDF</button></div><div id="view"></div>`;
+ ({draw:vDraw,calc:vCalc,sim:vSim,build:vBuild})[tab](p);
+}
+function auth(isNew){
+ const n=$('un').value.trim().toLowerCase(),pw=$('pw').value,k='u_'+n,x=db.users[k];
+ if(!n||pw.length<4)return $('msg').textContent='اكتب اسم المستخدم وكلمة مرور من 4 خانات على الأقل.';
+ if(isNew){if(x)return $('msg').textContent='اسم المستخدم موجود، اختر غيره.';db.users[k]={name:$('nm').value||n,h:hash(pw),projects:[]};save()}
+ else if(!x||x.h!==hash(pw))return $('msg').textContent='اسم المستخدم أو كلمة المرور غير صحيحة.';
+ me=k;render();
+}
+function add(){
+ const t=$('pt').value,p={name:$('pn').value||'مشروع جديد',type:t,ctl:'PWM'};
+ for(const k in F)p[k]=F[k][1];
+ if(t=='pump'){p.n=4;p.w=300;p.vb=48;p.load=750;p.hrs=4;p.ah=100;p.ctl='MPPT'}
+ if(t=='light'){p.n=1;p.w=100;p.load=30;p.hrs=11}
+ const a=db.users[me].projects;a.push(p);save();cur=a.length-1;tab='draw';render();
+}
+function del(b,i){if(!b.dataset.ok){b.dataset.ok=1;b.textContent='اضغط مرة تانية للتأكيد';return}db.users[me].projects.splice(i,1);save();render()}
+function vCalc(p){
+ $('view').innerHTML=`<div class="box grid">${Object.keys(F).map(k=>`<label>${F[k][0]}<input type="number" min="${k=='mm'||k=='vb'?1:0}" step="any" value="${p[k]}" data-k="${k}"></label>`).join('')}<label>نوع المنظم<select data-k="ctl"><option>PWM</option><option ${p.ctl=='MPPT'?'selected':''}>MPPT</option></select></label></div><div class="box" id="res">${table(p)}</div>`;
+ $('view').oninput=e=>{const k=e.target.dataset.k;if(!k)return;let v=e.target.value;if(k!='ctl'){v=Math.max(+v||0,k=='mm'||k=='vb'?1:0)}p[k]=v;save();$('res').innerHTML=table(p)};
+}
+function vSim(p){
+ $('view').oninput=null;
+ const moves=p.type=='tracker';
+ $('view').innerHTML=`<div class="box"><svg viewBox="0 0 400 220" style="background:#cdeeff;border-radius:12px"><circle id="sun" r="18" fill="#ffc61a"/><rect y="195" width="400" height="25" fill="#15a860"/><rect x="195" y="140" width="10" height="55" fill="#667"/><g id="pan"><rect x="140" y="132" width="120" height="12" fill="#0b2a6f" stroke="#38b6ff" stroke-width="2"/><circle cx="145" cy="128" r="4" fill="#222"/><circle cx="255" cy="128" r="4" fill="#222"/></g></svg>
+ <label>حرّك الشمس من الشرق إلى الغرب<input type="range" id="s" min="0" max="180" value="40" dir="rtl"></label>
+ <label>الغيوم<input type="range" id="c" min="0" max="90" value="0"></label>
+ ${moves?'<label><input type="checkbox" id="au" checked style="width:auto"> تتبع تلقائي</label>':''}
+ <label ${moves?'':'hidden'}>التوجيه اليدوي<input type="range" id="a" min="30" max="150" value="90" dir="rtl"></label>
+ <label><input type="checkbox" id="on" checked style="width:auto"> تشغيل الأحمال</label><div class="row"><button id="play">▶️ تشغيل يوم كامل</button></div></div>
+ <div class="grid" id="met"></div>
+ <div class="box"><svg viewBox="0 0 400 90" font-size="13" text-anchor="middle">${[['الأحمال',10],['البطارية',115],['المنظم',220],['الألواح',325]].map(x=>`<rect x="${x[1]}" y="25" width="65" height="40" rx="8" fill="#ffc61a"/><text x="${x[1]+32}" y="50">${x[0]}</text>`).join('')}<path id="l1" d="M325 45H285"/><path id="l2" d="M220 45H180"/><path id="l3" d="M115 45H75"/></svg></div>`;
+ let ang=90,soc=60,run=false;
+ const step=(tick)=>{
+  if(run){$('s').value=+$('s').value+1;if(+$('s').value>=180){run=false;$('play').textContent='▶️ تشغيل يوم كامل';$('s').value=180}}
+  const s=+$('s').value,r=s*Math.PI/180;
+  const east=Math.max(0,Math.cos((s-(ang-30))*Math.PI/180)),west=Math.max(0,Math.cos((s-(ang+30))*Math.PI/180));
+  if(moves&&$('au').checked){const t=Math.min(150,Math.max(30,s));ang+=Math.max(-3,Math.min(3,t-ang));$('a').value=ang}else ang=moves?+$('a').value:90;
+  const G=1000*Math.pow(Math.max(0,Math.sin(r)),.5)*(1-$('c').value/100),P=p.w*p.n*G/1000*Math.max(0,Math.cos((s-ang)*Math.PI/180))*.85;
+  const load=$('on').checked&&soc>100-p.dod?+p.load:0,vb=p.vb*(.97+soc*.0011),I=P/vb,IL=load/vb;
+  // أثناء "اليوم الكامل" كل درجة = 4 دقائق
+  if(run&&tick){const full=p.vb*p.ah||1;soc=Math.min(100,Math.max(0,soc+(P-load)/15/full*100))}
+  $('sun').setAttribute('cx',200+170*Math.cos(r));$('sun').setAttribute('cy',170-145*Math.sin(r));
+  $('pan').setAttribute('transform',`rotate(${90-ang} 200 138)`);
+  const chg=soc>=100?0:I;
+  $('met').innerHTML=[['الإشعاع',G.toFixed(0)+' W/m²'],['قدرة الألواح',P.toFixed(0)+' W'],['فولت البطارية',vb.toFixed(1)+' V'],['أمبير الشحن',chg.toFixed(1)+' A'],['أمبير الأحمال',IL.toFixed(1)+' A'],['شحن البطارية',soc.toFixed(0)+' %'],['حساس شرق',(east*G/10).toFixed(0)+' %'],['حساس غرب',(west*G/10).toFixed(0)+' %']].map(m=>`<div class="m">${m[0]}<strong dir="ltr">${m[1]}</strong></div>`).join('');
+  [['l1',P>1],['l2',chg>0||load>0],['l3',load>0]].forEach(x=>$(x[0]).setAttribute('class',x[1]?'flow':''));
+ };
+ $('play').onclick=()=>{run=!run;if(run&&+$('s').value>=180||run&&+$('s').value==40)$('s').value=0;$('play').textContent=run?'⏸️ إيقاف':'▶️ تشغيل يوم كامل'};
+ step();timer=setInterval(()=>step(true),100);
+}
+function vBuild(p){
+ $('view').oninput=null;
+ const base=['ركّب القاعدة والعمود وثبّت الألواح بإحكام.','ثبّت المنظم والفيوزات داخل صندوق محمي من المطر، والبطارية في مكان مهوّى.','وصّل البطارية بالمنظم أولاً، ثم الألواح. وعند الفصل افصل الألواح أولاً.','ضع فيوزاً قريباً من القطب الموجب للبطارية.','وصّل الأحمال وافحص الجهد والقطبية بالملتميتر.'];
+ const tr=p.type=='tracker'?`<div class="box"><h3>دائرة المتتبع</h3><p>ESP32 أو Arduino + مشغل BTS7960 + محرك 12V بتروس دودية + حساسين LDR (شرق وغرب) بمقاومات 10k + مفتاحين نهاية حركة.</p><p>مع Arduino Uno: حساس الشرق A0، الغرب A1، ‏RPWM على 5، ‏LPWM على 6، ‏R_EN وL_EN وVCC على 5V. مفتاح الشرق بين 2 وGND، والغرب بين 3 وGND (من نوع NO).</p><pre>const int RP=5, LP=6, LIM_E=2, LIM_W=3;
+void setup(){
+  pinMode(RP,OUTPUT); pinMode(LP,OUTPUT);
+  pinMode(LIM_E,INPUT_PULLUP); pinMode(LIM_W,INPUT_PULLUP);
+}
+void loop(){
+  int d = analogRead(A0) - analogRead(A1); // east - west
+  int e=0, w=0;
+  if(d > 50 && digitalRead(LIM_E)) e=180;
+  else if(d < -50 && digitalRead(LIM_W)) w=180;
+  analogWrite(RP,e); analogWrite(LP,w);
+  delay(100);
+}</pre><p>لو المحرك لف عكس الشمس، بدّل سلكي المحرك وتأكد أن كل مفتاح نهاية يوقف اتجاهه.</p></div>`:'';
+ $('view').innerHTML=`<div class="box"><h3>خطوات التركيب</h3><ol>${base.map(x=>`<li>${x}</li>`).join('')}</ol></div>`+tr;
+}
+// ===== ورشة الرسم =====
+const R=(x,y,w,h,f,x2='')=>`<rect x="${x}" y="${y}" width="${w}" height="${h}" rx="3" fill="${f}" ${x2}/>`;
+const C=(x,y,r,f)=>`<circle cx="${x}" cy="${y}" r="${r}" fill="${f}"/>`;
+const T=(x,y,t,f='#fff',s=9)=>`<text x="${x}" y="${y}" fill="${f}" font-size="${s}" text-anchor="middle">${t}</text>`;
+const K={
+ panel:['لوح شمسي',R(-30,-20,60,38,'#cfd8e6')+[0,1,2,3].map(i=>[0,1].map(j=>R(-28+i*14.3,-18+j*17.5,13,16,'#1450b8')).join('')).join('')],
+ fuse:['فيوز',R(-24,-9,48,18,'#e8eefc','stroke="#667"')+R(-30,-5,7,10,'#889')+R(23,-5,7,10,'#889')+'<path d="M-22 0q11-12 22 0t22 0" fill="none" stroke="#e5383b" stroke-width="2"/>'],
+ ctrl:['منظم الشحن',R(-30,-22,60,44,'#10204a')+R(-20,-16,40,18,'#7ee8a2')+T(0,-3,'12.8V','#10204a')+C(-12,12,4,'#ffc61a')+C(0,12,4,'#38b6ff')+C(12,12,4,'#e5383b')],
+ bat:['بطارية',R(-28,-14,56,36,'#222')+R(-20,-21,10,8,'#e5383b')+R(10,-21,10,8,'#38b6ff')+T(0,9,'+  12V  −')],
+ inv:['إنفرتر',R(-30,-20,60,40,'#778')+T(0,-3,'DC ➜ AC')+R(-8,5,16,10,'#fff')],
+ load:['حمل (لمبة)',C(0,-6,16,'#fff3a8')+R(-8,8,16,13,'#889')+'<path d="M-6 8L-4-6L0 0L4-6L6 8" fill="none" stroke="#a70"/>'],
+ buck:['محوّل 5V',R(-26,-18,52,36,'#15a860')+C(-10,0,9,'#444')+T(11,4,'5V')],
+ ard:['أردوينو',R(-30,-20,60,40,'#00878f')+R(-12,-6,30,12,'#111')+R(-33,-14,12,12,'#ccd')+T(0,17,'ARDUINO')],
+ ldr:['حساس ضوء',C(0,-6,14,'#e9a13b')+'<path d="M-8-12H8L-8-6H8L-8 0H8" fill="none" stroke="#7a1f00" stroke-width="2"/><path d="M-5 8V21M5 8V21" stroke="#667" stroke-width="2"/>'],
+ driver:['مشغل المحرك',R(-30,-20,60,40,'#1d4fa0')+R(-20,-16,40,14,'#222')+[-18,-6,6,18].map(x=>C(x,11,4,'#ccd')).join('')],
+ motor:['محرك التتبع',R(-28,-14,38,30,'#889')+R(10,-8,12,18,'#1450b8')+C(25,1,8,'#445')+T(-9,5,'M','#fff',15)]};
+const OK=['panel-panel','panel-ctrl','ctrl-bat','ctrl-load','bat-bat','bat-inv','bat-driver','bat-buck','inv-load','buck-ard','ldr-ard','ard-driver','driver-motor'];
+const fits=(a,b)=>OK.includes(a+'-'+b)||OK.includes(b+'-'+a);
+// الجيران، مع اعتبار الفيوز سلكاً عابراً
+function near(p,i,seen=[i]){const out=[];p.links.forEach(l=>{const j=l[0]==i?l[1]:l[1]==i?l[0]:-1;if(j<0||seen.includes(j))return;seen.push(j);if(p.nodes[j].t=='fuse')out.push(...near(p,j,seen));else out.push(j)});return out}
+function state(p,sun){
+ const N=p.nodes,has=(i,t)=>near(p,i).filter(j=>N[j].t==t),all=t=>N.map((n,i)=>i).filter(i=>N[i].t==t);
+ const ctrls=all('ctrl').filter(i=>has(i,'bat').length);
+ const pan=new Set(),q=[...ctrls];while(q.length){const i=q.pop();has(i,'panel').forEach(j=>{if(!pan.has(j)){pan.add(j);q.push(j)}})}
+ const live=new Set(sun?pan:[]);ctrls.forEach(i=>live.add(i));all('bat').forEach(i=>live.add(i));
+ const feed=(t,from)=>all(t).forEach(i=>{if(has(i,from).some(j=>live.has(j)))live.add(i)});
+ feed('inv','bat');feed('buck','bat');feed('load','ctrl');feed('load','inv');feed('ard','buck');
+ all('ldr').forEach(i=>{if(has(i,'ard').some(j=>live.has(j)))live.add(i)});
+ const track=all('driver').filter(i=>has(i,'bat').length&&has(i,'ard').some(a=>live.has(a)&&has(a,'ldr').length>1));
+ track.forEach(i=>{live.add(i);has(i,'motor').forEach(m=>live.add(m))});
+ return {live,P:pan.size*p.w*sun/100*.85,L:all('load').filter(i=>live.has(i)).length*p.load,np:pan.size,moving:all('motor').some(i=>live.has(i))};
+}
+function drawing(p,live=new Set(),sel=-1){
+ const N=p.nodes;
+ return `<svg viewBox="0 0 360 520" style="background:#f4faff;border:2px solid #b9cbe8;border-radius:12px">`+p.links.map(l=>{const a=N[l[0]],b=N[l[1]],sig=[a.t,b.t].includes('ldr')||(a.t=='ard'&&b.t=='driver')||(b.t=='ard'&&a.t=='driver'),on=live.has(l[0])||live.has(l[1]);return `<path d="M${a.x} ${a.y}L${b.x} ${b.y}" ${on?'class="flow"':''} style="stroke:${on?(sig?'#0b7cff':'#e5383b'):'#9aa8c0'};stroke-width:3"/>`}).join('')+N.map((n,i)=>`<g data-i="${i}" transform="translate(${n.x} ${n.y})" style="cursor:pointer">${R(-36,-27,72,64,sel==i?'#ffe58a':'transparent')}${K[n.t][1]}${T(0,34,K[n.t][0],'#10204a',10)}${live.has(i)?C(28,-22,5,'#15a860'):''}</g>`).join('')+'</svg>';
+}
+function sample(p){
+ const m=[['panel',300,50],['fuse',180,50],['ctrl',60,50],['bat',60,170],['load',60,290],['inv',180,170],['load',180,290]];
+ if(p.type=='tracker')m.push(['buck',300,170],['ard',300,290],['ldr',230,390],['ldr',320,390],['driver',140,390],['motor',60,470]);
+ p.nodes=m.map(a=>({t:a[0],x:a[1],y:a[2]}));
+ p.links=[[0,1],[1,2],[2,3],[2,4],[3,5],[5,6]];
+ if(p.type=='tracker')p.links.push([3,7],[7,8],[9,8],[10,8],[8,11],[3,11],[11,12]);
+}
+function vDraw(p){
+ p.nodes=p.nodes||[];p.links=p.links||[];
+ let mode='move',sel=-1,drag=null,sun=80;
+ $('view').oninput=null;
+ $('view').innerHTML=`<div class="box"><b>أضف قطعة:</b><div class="row">${Object.keys(K).map(t=>`<button data-add="${t}">+ ${K[t][0]}</button>`).join('')}</div><div class="row">${[['move','✋ تحريك'],['wire','🔌 توصيل / فصل'],['del','🗑️ حذف']].map(m=>`<button data-mode="${m[0]}">${m[1]}</button>`).join('')}<button id="ex">✨ مثال جاهز</button></div><label>قوة الشمس<input type="range" id="sn" value="80"></label><p id="tip"></p></div><div id="cv" style="touch-action:none"></div><div class="grid" id="dm" style="margin-top:8px"></div>`;
+ const tip=t=>$('tip').textContent=t;
+ const paint=()=>{const s=state(p,sun);$('cv').innerHTML=drawing(p,s.live,sel);
+  $('dm').innerHTML=[['ألواح موصلة',s.np],['إنتاج',s.P.toFixed(0)+' W'],['أحمال',s.L+' W'],['صافي البطارية',((s.P-s.L)/p.vb).toFixed(1)+' A'],['المتتبع',s.moving?'يعمل':'متوقف']].map(m=>`<div class="m">${m[0]}<strong dir="auto">${m[1]}</strong></div>`).join('');
+  $('view').querySelectorAll('[data-mode]').forEach(b=>b.className=b.dataset.mode==mode?'on':'')};
+ $('view').querySelectorAll('[data-add]').forEach(b=>b.onclick=()=>{const n=p.nodes.length;p.nodes.push({t:b.dataset.add,x:60+(n%3)*120,y:50+Math.floor(n/3)%5*105});save();paint();tip('تمت الإضافة. اسحب القطعة لمكانها.')});
+ $('view').querySelectorAll('[data-mode]').forEach(b=>b.onclick=()=>{mode=b.dataset.mode;sel=-1;paint();tip(mode=='wire'?'اضغط القطعة الأولى ثم الثانية.':mode=='del'?'اضغط القطعة لحذفها.':'اسحب القطع.')});
+ $('ex').onclick=e=>{if(p.nodes.length&&!e.target.dataset.ok){e.target.dataset.ok=1;return tip('المثال بيمسح رسمك الحالي. اضغط مرة تانية للتأكيد.')}sample(p);save();paint()};
+ $('sn').oninput=e=>{sun=+e.target.value;paint()};
+ const cv=$('cv');
+ cv.onpointerdown=e=>{const g=e.target.closest('[data-i]');if(!g)return;const i=+g.dataset.i;
+  if(mode=='move'){drag=i;cv.setPointerCapture(e.pointerId);return}
+  if(mode=='del'){p.nodes.splice(i,1);p.links=p.links.filter(l=>!l.includes(i)).map(l=>l.map(j=>j>i?j-1:j))}
+  else if(sel<0||sel==i)sel=sel==i?-1:i;
+  else{const k=p.links.findIndex(l=>l.includes(i)&&l.includes(sel));
+   if(k>=0)p.links.splice(k,1);else{
+    const a=p.nodes[sel].t,b=p.nodes[i].t,f=a=='fuse'?sel:b=='fuse'?i:-1;
+    let good=fits(a,b);
+    if(f>=0){const o=p.nodes[f==sel?i:sel].t,others=near(p,f).map(j=>p.nodes[j].t);good=['panel','ctrl','bat','inv','driver','buck','load'].includes(o)&&others.every(x=>fits(x,o))}
+    if(good){p.links.push([sel,i]);tip('تم التوصيل ✅')}else tip('⚠️ توصيل غير صحيح: '+K[a][0]+' مع '+K[b][0])}
+   sel=-1}
+  save();paint()};
+ cv.onpointermove=e=>{if(drag===null)return;const r=cv.firstChild.getBoundingClientRect(),n=p.nodes[drag];n.x=Math.round(Math.max(36,Math.min(324,(e.clientX-r.left)*360/r.width)));n.y=Math.round(Math.max(28,Math.min(482,(e.clientY-r.top)*520/r.height)));paint()};
+ cv.onpointerup=cv.onpointercancel=()=>{drag=null;save()};
+ paint();
+}
+function pdf(i){
+ const u=db.users[me],list=i===undefined?u.projects:[u.projects[i]];
+ $('print').innerHTML=list.map(p=>`<div class="pg"><h1>☀️ كدنكوني: تقرير مشروع</h1><h2>${esc(p.name)}</h2><p>إعداد: ${esc(u.name)}، التاريخ: ${new Date().toLocaleDateString('en-GB')}</p>${p.nodes&&p.nodes.length?'<h3>مخطط التوصيل</h3><div style="max-width:360px;margin:auto">'+drawing(p)+'</div>':''}<h3>المدخلات</h3><table>${Object.keys(F).map(k=>`<tr><td>${F[k][0]}</td><td>${p[k]}</td></tr>`).join('')}</table><h3>النتائج</h3>${table(p)}<p>الأرقام تقديرية وتحتاج مراجعة فني مختص قبل التنفيذ.</p><div class="stamp">كدنكوني<br>☀️<br>2026</div><p style="text-align:center">جميع الحقوق محفوظة © 2026 كدنكوني</p></div>`).join('');
+ window.print();
+}
+render();
+</script>
+</body></html>
